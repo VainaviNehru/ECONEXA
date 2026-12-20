@@ -1,0 +1,48 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+.env
+dist/
+node_modules/
+*.egg-info/
+data/raw/*
+data/processed/*
+data/external/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/external/.gitkeep
+
+# Environment and secrets
+.env.*
+!.env.example
+
+# Database backups
+*.sql
+*.dump
+*.bak
+
+# Logs
+*.log
+logs/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+build/
+coverage/
+
+# Required ECONEXA source datasets
+!data/raw/aishe_final_report_2022-23.pdf
+!data/raw/aishe_final_report_2023-24.pdf
+!data/raw/plfs_annual_report_2025.pdf
+!data/raw/plfs_2025_support/
+!data/raw/plfs_2025_support/*
+!data/processed/aishe_ger_long.csv
+!data/processed/aishe_gpi_long.csv
+!data/processed/aishe_ger_gender_ratio.csv
+!data/processed/plfs_2025_annual_estimates.csv

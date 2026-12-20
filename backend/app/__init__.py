@@ -1,0 +1,1 @@
+"""ECONEXA backend application."""

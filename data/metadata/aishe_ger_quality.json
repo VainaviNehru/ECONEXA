@@ -1,0 +1,25 @@
+{
+  "status": "Warning",
+  "issues": [
+    {
+      "severity": "Warning",
+      "code": "DUPLICATE_GER_KEY",
+      "message": "Duplicate geography/category/gender/year observations retained with source provenance.",
+      "affected_rows": 18
+    },
+    {
+      "severity": "Warning",
+      "code": "GER_OVER_100",
+      "message": "GER values above 100 require denominator and extraction review.",
+      "affected_rows": 49
+    },
+    {
+      "severity": "Warning",
+      "code": "MISSING_GER",
+      "message": "Missing GER values retained as missing.",
+      "affected_rows": 283
+    }
+  ],
+  "row_count": 3312,
+  "duplicate_row_count": 18
+}

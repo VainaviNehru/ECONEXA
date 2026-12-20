@@ -1,0 +1,19 @@
+{
+  "status": "Warning",
+  "issues": [
+    {
+      "severity": "Warning",
+      "code": "GPI_OUTLIER_OVER_10",
+      "message": "GPI values above 10 require outlier review.",
+      "affected_rows": 2
+    },
+    {
+      "severity": "Warning",
+      "code": "MISSING_GPI",
+      "message": "Missing GPI values retained as missing.",
+      "affected_rows": 100
+    }
+  ],
+  "row_count": 1110,
+  "duplicate_row_count": 0
+}

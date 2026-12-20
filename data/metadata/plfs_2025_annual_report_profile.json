@@ -1,0 +1,81 @@
+{
+  "source_id": "plfs-2025-annual-report",
+  "official_url": "https://www.mospi.gov.in/uploads/publications_reports/publications_reports1780040415321_0624fb13-fb47-40bc-b470-7c7e9635c3ef_PLFS_2025_F_REV_29052026.pdf",
+  "reference_period": "January-December 2025",
+  "publication_date": "2026-03-27",
+  "raw_path": "D:\\Econexa\\data\\raw\\plfs_annual_report_2025.pdf",
+  "raw_bytes": 5914743,
+  "sha256": "134bf2de5e4b1142d3bae4899c90ec5be3bf5ec03a2ff4b3f7b0bba34eee0da7",
+  "page_count": 653,
+  "processed_path": "D:\\Econexa\\data\\processed\\plfs_2025_annual_estimates.csv",
+  "processed_sha256": "6bc44f2f54704cbaacbfa6627335664923f6b2c8a85ed92a150eee9aae50bf7f",
+  "observation_count": 1296,
+  "geography_count": 36,
+  "state_or_ut_count": 35,
+  "source_geographies_missing_from_published_tables": [
+    "Chandigarh"
+  ],
+  "age_groups": [
+    "15 years and above",
+    "15-29 years",
+    "15-59 years",
+    "all ages"
+  ],
+  "rural_urban_groups": [
+    "all",
+    "rural",
+    "urban"
+  ],
+  "gender_groups": [
+    "female",
+    "male",
+    "person"
+  ],
+  "metrics": {
+    "participation_rate": "LFPR, Table 16.0",
+    "employment_to_population_ratio": "WPR, Table 17.0",
+    "unemployment_rate": "UR, Table 18.0"
+  },
+  "source_page_ranges": {
+    "source_page_lfpr": [
+      142,
+      145
+    ],
+    "source_page_wpr": [
+      147,
+      150
+    ],
+    "source_page_ur": [
+      152,
+      155
+    ]
+  },
+  "missing_values": {
+    "participation_rate": 0,
+    "employment_to_population_ratio": 0,
+    "unemployment_rate": 0
+  },
+  "quality": {
+    "status": "Passed",
+    "row_count": 1296,
+    "duplicate_key_rows": 0,
+    "missing_value_counts": {
+      "participation_rate": 0,
+      "employment_to_population_ratio": 0,
+      "unemployment_rate": 0
+    },
+    "out_of_range_counts": {
+      "participation_rate": 0,
+      "employment_to_population_ratio": 0,
+      "unemployment_rate": 0
+    },
+    "issues": []
+  },
+  "limitations": [
+    "These are source-reported aggregates, not unit-level PLFS observations.",
+    "Published estimates are not recalculated or reweighted by ECONEXA.",
+    "The state/UT table contains no Chandigarh row; no value was imputed.",
+    "RSE tables and design-adjusted uncertainty are not included in this extract.",
+    "PLFS microdata require the official NADA registration/login workflow."
+  ]
+}
