@@ -33,7 +33,7 @@ dashboard, with a Data Science-first approach and limited, baseline ML.
   defect. Latest source deployment and live database status are unverified;
   see [`TESTING.md`](TESTING.md) for evidence and safe recovery steps.
 
-Explore the `Regional Intelligence` and `Employment Trends` sections for PLFS
+Explore the `Regional Intelligence` and `Employment Estimates` sections for PLFS
 published estimates, and `Data Quality` and `Statistical Analysis` for
 provenance, scope and inference limitations.
 
