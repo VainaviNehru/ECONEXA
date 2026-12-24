@@ -28,3 +28,4 @@ class EducationCoverageResponse(BaseModel):
     geography_levels: list[str]
     geographies: list[str]
     academic_years: list[str]
+    report_editions: list[str] = []

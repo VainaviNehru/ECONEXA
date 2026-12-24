@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Plot from "react-plotly.js";
+import Plot from "../components/LazyPlot";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import {
@@ -11,6 +11,11 @@ import {
   getWorkforceEda,
 } from "../services/api";
 import { downloadCsv } from "../services/exports";
+import {
+  formatImportRejectionSummary,
+  isEducationFilterReady,
+  reconcileEducationFilters,
+} from "../utils/filters";
 
 const TITLES = {
   "Regional Intelligence": "Regional workforce and education intelligence",
@@ -40,7 +45,12 @@ function ModuleFilters({ metadata, filters, onChange, active }) {
         <select
           value={filters.reportEdition}
           onChange={(event) =>
-            onChange((current) => ({ ...current, reportEdition: event.target.value }))
+            onChange((current) =>
+              reconcileEducationFilters(
+                { ...current, reportEdition: event.target.value },
+                metadata,
+              ),
+            )
           }
         >
           {editions.map((item) => (
@@ -162,6 +172,7 @@ function WorkforceChart({ payload }) {
   if (!rows.length) {
     return <EmptyState title="No published estimates for these filters" detail="Choose a dimension combination available in the PLFS 2025 tables." />;
   }
+  const hasRanks = rows.every((row) => row.rank_low_to_high != null);
   const chartHeight = Math.max(300, rows.length * 24);
   return (
     <Plot
@@ -172,7 +183,9 @@ function WorkforceChart({ payload }) {
         type: "bar",
         orientation: "h",
         marker: { color: "#44b89a" },
-        hovertemplate: `%{y}<br>${payload.indicator_label}: %{x:.1f}%<br>Rank low→high: %{customdata[0]}<br>Rank high→low: %{customdata[1]}<extra></extra>`,
+        hovertemplate: hasRanks
+          ? `%{y}<br>${payload.indicator_label}: %{x:.1f}%<br>Rank low→high: %{customdata[0]}<br>Rank high→low: %{customdata[1]}<extra></extra>`
+          : `%{y}<br>${payload.indicator_label}: %{x:.1f}%<extra></extra>`,
       }]}
       layout={{
         autosize: true,
@@ -309,28 +322,19 @@ export default function DataModulePage({ active }) {
   }, []);
 
   useEffect(() => {
-    const editions = metadata?.education?.report_editions || [];
-    if (!editions.length) return;
-    const edition = editions.find((item) => item.id === filters.reportEdition) || editions[0];
-    const academicYear = edition.academic_years.includes(filters.academicYear)
-      ? filters.academicYear
-      : edition.academic_years[edition.academic_years.length - 1];
-    const category = edition.categories.includes(filters.category)
-      ? filters.category
-      : edition.categories[0];
-    if (
-      edition.id !== filters.reportEdition ||
-      academicYear !== filters.academicYear ||
-      category !== filters.category
-    ) {
-      setFilters((current) => ({
-        ...current,
-        reportEdition: edition.id,
-        academicYear,
-        category,
-      }));
-    }
-  }, [filters.academicYear, filters.category, filters.reportEdition, metadata]);
+    if (!metadata) return;
+    setFilters((current) => {
+      const reconciled = reconcileEducationFilters(current, metadata);
+      if (
+        reconciled.reportEdition === current.reportEdition &&
+        reconciled.academicYear === current.academicYear &&
+        reconciled.category === current.category
+      ) {
+        return current;
+      }
+      return reconciled;
+    });
+  }, [metadata]);
 
   useEffect(() => {
     if (!metadata) return undefined;
@@ -346,6 +350,12 @@ export default function DataModulePage({ active }) {
     ) {
       setPayload(null);
       setLoading(false);
+      return undefined;
+    }
+    if (
+      active !== "Data Quality" &&
+      !isEducationFilterReady(filters, metadata)
+    ) {
       return undefined;
     }
 
@@ -526,16 +536,43 @@ export default function DataModulePage({ active }) {
       ) : loading ? (
         <div className="page-state">Loading validated module data…</div>
       ) : active === "Forecasting" ? (
-        <section className="chart-card">
-          <EmptyState
-            title="Workforce forecasts are not available"
-            detail="Only PLFS 2025 annual state aggregates are loaded, not a compatible historical workforce time series. Education GER/GPI series are not used as substitutes for workforce outcomes."
-          />
-          <p className="method-note">
-            Existing chronological baseline utilities are not exposed as forecasts until an
-            appropriate, compatible target series passes data-quality and backtesting checks.
-          </p>
-        </section>
+        <>
+          <div className="kpi-grid">
+            <KpiCard
+              title="Workforce periods loaded"
+              value={metadata?.forecasting?.workforce_periods_available ?? metadata?.workforce?.reference_periods?.length ?? 0}
+              detail={(metadata?.workforce?.reference_periods || []).join(", ") || "None"}
+            />
+            <KpiCard
+              title="Minimum required"
+              value={metadata?.forecasting?.minimum_periods_required ?? 4}
+              detail="Compatible periods for chronological holdout"
+            />
+            <KpiCard
+              title="Persisted forecast runs"
+              value={metadata?.forecasting?.persisted_runs ?? 0}
+              detail="Database forecast_runs records"
+            />
+            <KpiCard
+              title="Forecasting status"
+              value={metadata?.forecasting?.available ? "Ready" : "Unavailable"}
+              detail="No fabricated predictions emitted"
+            />
+          </div>
+          <section className="chart-card">
+            <EmptyState
+              title="Workforce forecasts are not available"
+              detail={
+                metadata?.forecasting?.reason ||
+                "Only PLFS 2025 annual state aggregates are loaded, not a compatible historical workforce time series. Education GER/GPI series are not used as substitutes for workforce outcomes."
+              }
+            />
+            <p className="method-note">
+              {metadata?.forecasting?.education_series_excluded ||
+                "Existing chronological baseline utilities are not exposed as forecasts until an appropriate, compatible target series passes data-quality and backtesting checks."}
+            </p>
+          </section>
+        </>
       ) : active === "Regional Intelligence" ? (
         <>
           <div className="kpi-grid">
@@ -598,6 +635,50 @@ export default function DataModulePage({ active }) {
               />
             ) : <EmptyState title="No category data" detail="No validated AISHE category observations match this selection." />}
             <p className="method-note">Source: AISHE {filters.reportEdition}, academic year {filters.academicYear}. Error bars show mean ± 1 standard deviation, not confidence intervals. Education enrolment does not directly measure employment, skill demand or employability. No measured or estimated skill-gap index is published from these unlinked sources.</p>
+          </section>
+          <section className="statistical-section">
+            <div className="card-header">
+              <div>
+                <span className="card-kicker">Skill-gap measurement readiness</span>
+                <h2>Supply indicators versus missing demand evidence</h2>
+              </div>
+            </div>
+            <div className="kpi-grid">
+              <KpiCard
+                title="Measured skill gaps"
+                value={metadata?.skill_gap?.measured_available ? "Available" : "Unavailable"}
+                detail="Requires linked official skill supply and demand"
+              />
+              <KpiCard
+                title="Estimated supply proxy"
+                value={metadata?.skill_gap?.estimated_proxy_available ? "Available" : "Unavailable"}
+                detail="Requires qualification counts and employment counts"
+              />
+              <KpiCard
+                title="Persisted gap rows"
+                value={metadata?.skill_gap?.persisted_observations ?? 0}
+                detail="skill_gap_observations records"
+              />
+              <KpiCard
+                title="Supply granularity"
+                value="Category only"
+                detail="No discipline or graduation counts loaded"
+              />
+            </div>
+            <p className="method-note">
+              {metadata?.skill_gap?.reason ||
+                "Measured skill gaps and validated supply-to-employment proxies remain unavailable without compatible qualification counts and employer demand data."}
+            </p>
+            <div className="chart-grid">
+              <div className="comparison-metrics">
+                <div><span>Available education supply</span><strong>{(metadata?.skill_gap?.available_supply_indicators || ["AISHE GER (%)", "AISHE GPI (ratio)"]).join(", ")}</strong></div>
+              </div>
+              <div className="comparison-metrics">
+                {(metadata?.skill_gap?.missing_requirements || []).map((item) => (
+                  <div key={item}><span>Missing requirement</span><strong>{item}</strong></div>
+                ))}
+              </div>
+            </div>
           </section>
         </>
       ) : active === "Employment Trends" ? (
@@ -678,7 +759,20 @@ export default function DataModulePage({ active }) {
               ))}
             </div>
             <p className="method-note">Registry status describes source verification. AISHE education files and the PLFS published report are separately recorded in the import lineage above. PLFS microdata were not acquired; survey-design fields are documented in official source materials but are not present in the imported aggregate rows.</p>
-            <p className="method-note">Quality remains Warning: source-extracted GER has missing values, 49 values above 100 and 18 duplicate rows flagged; the loader rejected 9 duplicate keys. GPI has missing values and two values above 10. Rejected rows are excluded from analysis, not imputed as zero.</p>
+            {formatImportRejectionSummary(payload?.imports).length > 0 && (
+              <div className="comparison-metrics">
+                {formatImportRejectionSummary(payload?.imports).map((item) => (
+                  <div key={item.id}>
+                    <span>{item.datasetKey} ({item.validationStatus})</span>
+                    <strong>
+                      Inserted {item.insertedCount} · Rejected {item.rejectedCount}
+                      {item.breakdown ? ` (${item.breakdown})` : ""}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="method-note">Rejected or missing source rows are excluded from analytical computations rather than imputed as zero; AISHE geography variants remain unreconciled with Warning quality status.</p>
           </section>
         </>
       ) : null}

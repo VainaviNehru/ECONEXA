@@ -305,3 +305,12 @@ verified independently as `2f99b6cfd00c1131620be85f41ed3f57a433b81cb0ce0906dbf5a
 
 - **Status:** Official portal access attempt received HTTP 403.
 - **Result:** No machine-readable skill-demand or occupational dataset was acquired.
+
+## External Data Requirements Matrix
+
+| Requirement | Present Locally | Missing Data / Fields | Official Source & Integration Requirement |
+|---|---|---|---|
+| **1. PLFS unit-level microdata** | Support docs (`README2025.docx`, `FV_Data_LayoutPLFS_2025.xlsx`, `Bstrm_file.xlsx`, state/district codebooks) and published 2025 aggregate PDF (`1,296` rows). | `CHHV1.txt`, `CPERV1.txt`, and values for `mult`, `bstrm`, `strm`, `sstrm`, `sss`, `mfsu`, `ssu`, `zst`, `nsc`, `caph`, `smallh`. | Register/login at MoSPI NADA Catalog 284 (`Get Microdata`); profile actual files before enabling design-adjusted inference or workforce hypothesis tests. |
+| **2. Historical PLFS data (4+ periods)** | `1` annual period (`2025`, January–December 2025). | At least `3` additional comparable workforce periods. Note: PLFS methodology was revamped starting January 2025, requiring break-in-series documentation before pooling earlier years. | MoSPI/NADA PLFS annual/quarterly releases; pass chronological holdout backtesting (`min 4 periods`) before enabling forecasts. |
+| **3. Education & employer demand** | AISHE 2022–23 & 2023–24 GER (`2,971` loaded) and GPI (`1,008` loaded) aggregates. | `student_count` / graduate output by discipline, `institution_count`, employer vacancies, occupation/industry demand, required skills, and linked education-to-employment records (`0` `skill_gap_observations` rows). | Extract discipline/level enrolment tables from AISHE PDFs; acquire verified official labour-demand/skill sources (MSDE/NCVET and `data.gov.in` returned HTTP `403`). |
+| **4. District workforce & GIS boundaries** | `Indian_Districts_CodeName.xlsx` code-name lookup table only. | Validated district-level workforce observations (`district_code` unpopulated) and matching GIS boundary files (GeoJSON/Shapefile with boundary year). | Validated district workforce data (sample-size permitting) plus official boundary files matched by boundary year before enabling district choropleths. |

@@ -1,3 +1,4 @@
+import math
 from typing import Literal
 
 import pandas as pd
@@ -275,6 +276,7 @@ async def workforce_eda(
             "value": float(value),
         }
         for geography, state_code, value in summary_rows
+        if value is not None and math.isfinite(float(value))
     ]
     summary = descriptive_statistics(
         pd.Series(

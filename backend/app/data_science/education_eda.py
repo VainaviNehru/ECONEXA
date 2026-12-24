@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 
 
@@ -11,11 +12,13 @@ def education_indicator_summary(
     if indicator not in frame.columns:
         raise ValueError(f"Indicator column not found: {indicator}")
 
-    values = pd.to_numeric(frame[indicator], errors="coerce").dropna()
+    raw_values = pd.to_numeric(frame[indicator], errors="coerce")
+    finite_mask = np.isfinite(raw_values.to_numpy(dtype=float, na_value=np.nan))
+    values = raw_values.iloc[np.flatnonzero(finite_mask)]
     if len(values) == 0:
         return {
             "count": 0,
-            "missing": int(frame[indicator].isna().sum()),
+            "missing": int(raw_values.isna().sum()),
             "mean": None,
             "median": None,
             "mode": None,
@@ -33,21 +36,27 @@ def education_indicator_summary(
     q1 = float(values.quantile(0.25))
     q3 = float(values.quantile(0.75))
     mode_values = values.mode()
+    skewness = float(values.skew()) if len(values) > 2 else None
+    kurtosis = float(values.kurt()) if len(values) > 3 else None
     return {
         "count": int(values.count()),
-        "missing": int(frame[indicator].isna().sum()),
+        "missing": int(raw_values.isna().sum()),
         "mean": float(values.mean()),
         "median": float(values.median()),
-        "mode": float(mode_values.iloc[0]) if len(mode_values) else None,
-        "std": float(values.std(ddof=1)) if len(values) > 1 else 0.0,
-        "variance": float(values.var(ddof=1)) if len(values) > 1 else 0.0,
+        "mode": (
+            float(mode_values.iloc[0])
+            if len(mode_values) and int(values.value_counts().max()) > 1
+            else None
+        ),
+        "std": float(values.std(ddof=1)) if len(values) > 1 else None,
+        "variance": float(values.var(ddof=1)) if len(values) > 1 else None,
         "q1": q1,
         "q3": q3,
         "iqr": float(q3 - q1),
         "min": float(values.min()),
         "max": float(values.max()),
-        "skewness": float(values.skew()) if len(values) > 2 else None,
-        "kurtosis": float(values.kurt()) if len(values) > 3 else None,
+        "skewness": skewness if skewness is not None and np.isfinite(skewness) else None,
+        "kurtosis": kurtosis if kurtosis is not None and np.isfinite(kurtosis) else None,
     }
 
 
@@ -63,7 +72,9 @@ def education_distribution(
         raise ValueError(f"Grouping column not found: {group_column}")
 
     clean = frame[[group_column, indicator]].copy()
-    clean[indicator] = pd.to_numeric(clean[indicator], errors="coerce")
+    clean[indicator] = pd.to_numeric(clean[indicator], errors="coerce").replace(
+        [np.inf, -np.inf], np.nan
+    )
     grouped = clean.groupby(group_column, dropna=True)[indicator]
     return [
         {
@@ -88,7 +99,9 @@ def education_time_series(
         raise ValueError("academic_year column not found")
 
     clean = frame[["academic_year", indicator, "category"]].copy()
-    clean[indicator] = pd.to_numeric(clean[indicator], errors="coerce")
+    clean[indicator] = pd.to_numeric(clean[indicator], errors="coerce").replace(
+        [np.inf, -np.inf], np.nan
+    )
     grouped = clean.groupby(
         ["academic_year", "category"],
         dropna=True,
@@ -114,7 +127,9 @@ def education_outlier_summary(
     if indicator not in frame.columns:
         raise ValueError(f"Indicator column not found: {indicator}")
 
-    values = pd.to_numeric(frame[indicator], errors="coerce").dropna()
+    values = pd.to_numeric(frame[indicator], errors="coerce").replace(
+        [np.inf, -np.inf], np.nan
+    ).dropna()
     if len(values) < 4:
         return {
             "method": "IQR",

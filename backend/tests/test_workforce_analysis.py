@@ -105,6 +105,12 @@ def test_workforce_clustering_returns_actual_region_assignments_and_validation()
     assert result["cluster_count"] == 2
     assert len(result["assignments"]) == 6
     assert 0 <= result["silhouette_score"] <= 1
+    assert len(result["cluster_profiles"]) == 2
+    assert sum(profile["geography_count"] for profile in result["cluster_profiles"]) == 6
+    assert all(
+        "mean_lfpr" in profile and "mean_wpr" in profile
+        for profile in result["cluster_profiles"]
+    )
 
 
 def test_workforce_cluster_rejects_insufficient_complete_regions() -> None:

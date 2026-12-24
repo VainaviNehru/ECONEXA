@@ -15,7 +15,12 @@ from app.data_science.statistics import (
 )
 from app.data_science.hypothesis_testing import paired_t_hypothesis
 from app.db.session import get_db
-from app.models.analytics import EducationObservation, WorkforceObservation
+from app.models.analytics import (
+    EducationObservation,
+    SkillGapObservation,
+    WorkforceObservation,
+)
+from app.models.ml import ForecastRun
 from app.models.source import DatasetIngestion
 from app.pipelines.loading.plfs import PLFS_SOURCE_ID
 
@@ -207,7 +212,13 @@ async def statistical_metadata(
         .distinct()
     )
     workforce_dimensions = workforce_dimensions_result.all()
+    workforce_periods = [
+        period for (period,) in workforce_periods_result.all()
+    ]
     workforce_available = bool(workforce_count)
+    forecast_run_count = await db.scalar(select(func.count(ForecastRun.id)))
+    skill_gap_count = await db.scalar(select(func.count(SkillGapObservation.id)))
+    minimum_forecast_periods = 4
     return {
         "education": {
             "indicators": [
@@ -237,9 +248,7 @@ async def statistical_metadata(
             "available": workforce_available,
             "observation_count": int(workforce_count or 0),
             "geography_count": int(workforce_geography_count or 0),
-            "reference_periods": [
-                period for (period,) in workforce_periods_result.all()
-            ],
+            "reference_periods": workforce_periods,
             "record_type": "source_reported_aggregate",
             "source": "MoSPI PLFS Annual Report 2025",
             "dimensions": {
@@ -282,6 +291,41 @@ async def statistical_metadata(
                 "Published RSE tables are not included, so design-adjusted uncertainty is unavailable.",
                 "The source-reported All India value is distinct from a simple average of state estimates.",
             ],
+        },
+        "forecasting": {
+            "available": False,
+            "workforce_periods_available": len(workforce_periods),
+            "minimum_periods_required": minimum_forecast_periods,
+            "persisted_runs": int(forecast_run_count or 0),
+            "reason": (
+                f"Only {len(workforce_periods)} compatible workforce reference period(s) "
+                f"({', '.join(workforce_periods) or 'none'}) loaded; chronological "
+                f"holdout backtesting requires at least {minimum_forecast_periods} "
+                "compatible workforce periods."
+            ),
+            "education_series_excluded": (
+                "AISHE GER and GPI series measure higher-education enrolment only "
+                "and are not substituted as workforce or employment forecasts."
+            ),
+        },
+        "skill_gap": {
+            "measured_available": False,
+            "estimated_proxy_available": False,
+            "persisted_observations": int(skill_gap_count or 0),
+            "available_supply_indicators": [
+                "AISHE GER (%)",
+                "AISHE GPI (ratio)",
+            ],
+            "missing_requirements": [
+                "Compatible qualification/discipline graduate counts (education student_count is unloaded)",
+                "Validated employer skill-demand, vacancy, sector, or occupation series",
+                "Linked education-to-employment microdata or official cross-tabulations",
+            ],
+            "reason": (
+                "Neither measured skill gaps nor validated supply-to-employment proxies "
+                "can be computed without compatible qualification supply counts and "
+                "employer/sector labour-demand evidence."
+            ),
         },
         "survey_design": {
             "available": False,
@@ -583,12 +627,16 @@ async def education_gender_comparison(
     gender_values = frame[frame["gender"].isin([first_group, second_group])]
     first = gender_values[gender_values["gender"] == first_group].set_index("geography")["value"]
     second = gender_values[gender_values["gender"] == second_group].set_index("geography")["value"]
-    matched = pd.concat([first.rename("first"), second.rename("second")], axis=1).dropna()
+    if first.index.duplicated().any() or second.index.duplicated().any():
+        raise HTTPException(
+            status_code=409,
+            detail="Duplicate geography observations prevent paired gender comparison",
+        )
 
     test_alpha = alpha if alpha is not None else 1 - confidence
     comparison = paired_t_hypothesis(
-        matched["first"],
-        matched["second"],
+        first,
+        second,
         first_label=first_group,
         second_label=second_group,
         alpha=test_alpha,
@@ -616,7 +664,7 @@ async def education_gender_comparison(
             "category": category,
             "geography_level": geography_level,
         },
-        "matched_geographies": int(len(matched)),
+        "matched_geographies": int(comparison["sample_size"]),
         "sample_size": comparison["sample_size"],
         "first_valid_count": comparison["first_valid_count"],
         "second_valid_count": comparison["second_valid_count"],

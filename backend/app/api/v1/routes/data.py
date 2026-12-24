@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
@@ -30,17 +30,33 @@ async def education_coverage(db: AsyncSession = Depends(get_db)):
         .where(EducationObservation.geography_level.is_not(None))
     )
     geographies = await db.execute(
-        select(EducationObservation.state_code)
+        select(
+            func.coalesce(
+                EducationObservation.geography_name,
+                EducationObservation.state_code,
+            )
+        )
         .distinct()
-        .where(EducationObservation.state_code.is_not(None))
+        .where(
+            func.coalesce(
+                EducationObservation.geography_name,
+                EducationObservation.state_code,
+            ).is_not(None)
+        )
     )
     years = await db.execute(
         select(EducationObservation.academic_year)
         .distinct()
         .where(EducationObservation.academic_year.is_not(None))
     )
+    editions = await db.execute(
+        select(EducationObservation.source_edition)
+        .distinct()
+        .where(EducationObservation.source_edition.is_not(None))
+    )
     return EducationCoverageResponse(
         geography_levels=sorted(value for value, in geography_levels.all() if value),
         geographies=sorted(value for value, in geographies.all() if value),
         academic_years=sorted(value for value, in years.all() if value),
+        report_editions=sorted(value for value, in editions.all() if value),
     )

@@ -45,7 +45,7 @@ class EducationObservation(Base):
         ForeignKey("dataset_ingestions.id", ondelete="CASCADE"), nullable=False
     )
     geography_level: Mapped[str] = mapped_column(String(20), nullable=False)
-    state_code: Mapped[str | None] = mapped_column(String(20))
+    state_code: Mapped[str | None] = mapped_column(String(255))
     district_code: Mapped[str | None] = mapped_column(String(30))
     geography_name: Mapped[str | None] = mapped_column(String(255))
     source_edition: Mapped[str | None] = mapped_column(String(50))

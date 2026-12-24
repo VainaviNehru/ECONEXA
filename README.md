@@ -26,12 +26,7 @@ dashboard, with a Data Science-first approach and limited, baseline ML.
 - AISHE remains education-only. Its higher-education enrolment measures are
   not treated as employment outcomes, skill demand or employability. Measured
   skill-gap outputs remain unavailable without linked, validated data.
-- Backend tests and frontend tests/build pass. Current health/readiness and
-  frontend HTTP requests time out although Docker Desktop exposes host TCP
-  listeners; its monitor log reports Docker API `/_ping` I/O timeouts. This is
-  a Docker Desktop engine/API-proxy issue, not yet a verified application-code
-  defect. Latest source deployment and live database status are unverified;
-  see [`TESTING.md`](TESTING.md) for evidence and safe recovery steps.
+- Backend tests (`89 passed, 0 failed, 0 skipped`) and frontend tests (`10 passed`) / production build (`vite build` with React and Plotly lazy loading) pass. Docker Compose runtime verification succeeded: backend and PostgreSQL are healthy, frontend is running, database readiness is `ready / connected`, and Alembic is at `007_plfs_estimates` (head). Plotly is deferred until chart components are required. Forecasting, survey-design inference, measured skill-gap analysis and district-level workforce maps remain limited by unavailable validated external datasets; see `DATA_SOURCES.md` for requirements.
 
 Explore the `Regional Intelligence` and `Employment Estimates` sections for PLFS
 published estimates, and `Data Quality` and `Statistical Analysis` for

@@ -294,3 +294,44 @@ def test_hypothesis_services_validate_alpha() -> None:
             factor_name="group",
             alpha=0,
         )
+
+
+def test_mean_confidence_interval_handles_constant_values_without_nan() -> None:
+    result = mean_confidence_interval(pd.Series([12.5, 12.5, 12.5]))
+
+    assert result.statistic == 12.5
+    assert result.standard_error == 0.0
+    assert result.confidence_low == 12.5
+    assert result.confidence_high == 12.5
+
+
+def test_ols_regression_rejects_constant_predictor() -> None:
+    frame = pd.DataFrame(
+        {
+            "employment": [10.0, 20.0, 30.0, 40.0, 50.0],
+            "constant_predictor": [2.0, 2.0, 2.0, 2.0, 2.0],
+        }
+    )
+
+    with pytest.raises(ValueError, match="Predictors must vary"):
+        ols_regression(
+            frame,
+            target="employment",
+            predictors=["constant_predictor"],
+        )
+
+
+def test_repeated_measures_distinguishes_small_nonzero_differences_around_100() -> None:
+    frame = pd.DataFrame(
+        {
+            "A": [100.0, 100.0, 100.0],
+            "B": [100.0005, 100.0005, 100.0005],
+            "C": [100.001, 100.001, 100.001],
+        }
+    )
+
+    result = repeated_measures_hypothesis(frame, factor_name="year")
+
+    assert result["test_statistic"] == pytest.approx(6.0)
+    assert result["p_value_raw"] is not None
+    assert result["p_value_raw"] < 0.05

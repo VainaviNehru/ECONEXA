@@ -59,6 +59,8 @@ def descriptive_statistics(values: pd.Series) -> dict[str, object]:
     q3 = float(clean.quantile(0.75))
     mean = float(clean.mean())
     standard_deviation = float(clean.std(ddof=1)) if count > 1 else None
+    skewness = float(clean.skew()) if count > 2 else None
+    kurtosis = float(clean.kurt()) if count > 3 else None
     return {
         "count": count,
         "missing": missing,
@@ -81,8 +83,8 @@ def descriptive_statistics(values: pd.Series) -> dict[str, object]:
             str(percentile): float(clean.quantile(percentile / 100))
             for percentile in (5, 10, 25, 50, 75, 90, 95)
         },
-        "skewness": float(clean.skew()) if count > 2 else None,
-        "kurtosis": float(clean.kurt()) if count > 3 else None,
+        "skewness": skewness if skewness is not None and np.isfinite(skewness) else None,
+        "kurtosis": kurtosis if kurtosis is not None and np.isfinite(kurtosis) else None,
     }
 
 
@@ -187,19 +189,25 @@ def mean_confidence_interval(
 ) -> TestResult:
     if not 0 < confidence < 1:
         raise ValueError("confidence must be between 0 and 1")
-    clean = values.dropna().to_numpy(dtype=float)
+    numeric = pd.to_numeric(values, errors="coerce")
+    clean_series = numeric[np.isfinite(numeric.to_numpy(dtype=float, na_value=np.nan))]
+    clean = clean_series.to_numpy(dtype=float)
     if len(clean) < 2:
         raise ValueError("At least two observations are required")
 
     mean = float(np.mean(clean))
     standard_error = float(stats.sem(clean))
-    interval = stats.t.interval(confidence, len(clean) - 1, loc=mean, scale=standard_error)
+    if standard_error == 0.0:
+        confidence_low, confidence_high = mean, mean
+    else:
+        interval = stats.t.interval(confidence, len(clean) - 1, loc=mean, scale=standard_error)
+        confidence_low, confidence_high = float(interval[0]), float(interval[1])
     return TestResult(
         method=f"{confidence:.0%} mean confidence interval",
         statistic=mean,
         degrees_of_freedom=float(len(clean) - 1),
-        confidence_low=float(interval[0]),
-        confidence_high=float(interval[1]),
+        confidence_low=confidence_low,
+        confidence_high=confidence_high,
         standard_error=standard_error,
         sample_size=len(clean),
     )
@@ -316,9 +324,17 @@ def ols_regression(
     if missing_predictors:
         raise ValueError(f"Predictor columns not found: {missing_predictors}")
 
-    data = frame[[target, *predictors]].dropna()
+    data = frame[[target, *predictors]].apply(pd.to_numeric, errors="coerce")
+    data = data.replace([np.inf, -np.inf], np.nan).dropna()
     if len(data) < len(predictors) + 2:
         raise ValueError("Not enough complete observations for OLS")
+    constant_predictors = [
+        column for column in predictors if data[column].nunique() < 2
+    ]
+    if constant_predictors:
+        raise ValueError(
+            f"Predictors must vary across observations: {constant_predictors}"
+        )
 
     y = data[target].to_numpy(dtype=float)
     x = sm.add_constant(data[predictors].to_numpy(dtype=float), has_constant="add")
@@ -446,8 +462,8 @@ def paired_education_association(
             "observations": int(model.nobs),
             "r_squared": float(model.rsquared),
             "adjusted_r_squared": float(model.rsquared_adj),
-            "f_statistic": float(model.fvalue),
-            "model_p_value": float(model.f_pvalue),
+            "f_statistic": float(model.fvalue) if np.isfinite(model.fvalue) else None,
+            "model_p_value": float(model.f_pvalue) if np.isfinite(model.f_pvalue) else None,
             "coefficients": {
                 "intercept": {
                     "estimate": float(model.params[0]),

@@ -258,7 +258,12 @@ def repeated_measures_hypothesis(
         response["interpretation"] = "At least two complete geography blocks are required."
         return response
 
-    if np.allclose(complete.to_numpy(dtype=float), complete.iloc[:, [0]].to_numpy(dtype=float)):
+    if np.allclose(
+        complete.to_numpy(dtype=float),
+        complete.iloc[:, [0]].to_numpy(dtype=float),
+        rtol=0.0,
+        atol=1e-12,
+    ):
         pairwise = [
             {
                 "first_group": str(first_group),
@@ -306,6 +311,11 @@ def repeated_measures_hypothesis(
     friedman = stats.friedmanchisquare(
         *(complete[group].to_numpy(dtype=float) for group in groups)
     )
+    if not np.isfinite(friedman.statistic) or not np.isfinite(friedman.pvalue):
+        response["interpretation"] = (
+            "The Friedman test statistic is not estimable from these tied blocks."
+        )
+        return response
     omnibus_p = float(friedman.pvalue)
     response.update(
         {

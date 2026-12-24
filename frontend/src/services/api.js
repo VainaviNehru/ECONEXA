@@ -1,10 +1,29 @@
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
+export async function parseApiError(response) {
+  let detail = "";
+  try {
+    const payload = await response.json();
+    if (typeof payload?.detail === "string") {
+      detail = payload.detail;
+    } else if (Array.isArray(payload?.detail) && payload.detail.length > 0) {
+      detail = payload.detail
+        .map((item) => item?.msg || JSON.stringify(item))
+        .join("; ");
+    }
+  } catch {
+    detail = "";
+  }
+  return detail
+    ? `API request failed (${response.status}): ${detail}`
+    : `API request failed: ${response.status}`;
+}
+
 async function getJson(path) {
   const response = await fetch(`${API_BASE_URL}${path}`);
   if (!response.ok) {
-    throw new Error(`API request failed: ${response.status}`);
+    throw new Error(await parseApiError(response));
   }
   return response.json();
 }
@@ -19,6 +38,10 @@ export function getSources(limit = 100) {
 
 export function getImportRuns(limit = 100) {
   return getJson(`/data/imports?limit=${limit}`);
+}
+
+export function getEducationCoverage() {
+  return getJson("/data/education/coverage");
 }
 
 export function getEducationEda({

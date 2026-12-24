@@ -18,7 +18,10 @@ def test_chronological_forecast_backtest() -> None:
     )
 
     assert result["validation"] == "chronological holdout"
+    assert result["train_size"] == 4
     assert result["linear_trend"]["mae"] == 0.0
+    assert result["linear_trend"]["mape"] == 0.0
+    assert result["baseline"]["mape"] is not None
 
 
 def test_region_clustering() -> None:
@@ -37,6 +40,10 @@ def test_region_clustering() -> None:
 
     assert len(result["assignments"]) == 6
     assert isinstance(result["silhouette_score"], float)
+    assert isinstance(result["davies_bouldin_score"], float)
+    assert result["davies_bouldin_score"] >= 0.0
+    assert isinstance(result["calinski_harabasz_score"], float)
+    assert result["calinski_harabasz_score"] > 0.0
 
 
 def test_employment_regression_comparison() -> None:

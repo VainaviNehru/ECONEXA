@@ -1,6 +1,10 @@
 import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.metrics import silhouette_score
+from sklearn.metrics import (
+    calinski_harabasz_score,
+    davies_bouldin_score,
+    silhouette_score,
+)
 from sklearn.preprocessing import StandardScaler
 
 
@@ -30,6 +34,8 @@ def cluster_regions(
     return {
         "cluster_count": cluster_count,
         "silhouette_score": float(silhouette_score(scaled, labels)),
+        "davies_bouldin_score": float(davies_bouldin_score(scaled, labels)),
+        "calinski_harabasz_score": float(calinski_harabasz_score(scaled, labels)),
         "assignments": [
             {"region": str(region), "cluster": int(cluster)}
             for region, cluster in zip(data[region_column], labels)

@@ -308,3 +308,129 @@ def test_education_association_endpoint_validates_confidence() -> None:
         )
 
     assert response.status_code == 422
+
+
+def test_gender_comparison_reports_unmatched_counts_and_rejects_duplicates() -> None:
+    rows = [
+        SimpleNamespace(
+            geography_name="State A",
+            state_code="State A",
+            geography_level="state_or_ut",
+            discipline="All",
+            gender="Female",
+            academic_year="2023-24",
+            source_edition="aishe-2023-24",
+            gross_enrolment_ratio=42.0,
+            gender_parity_index=None,
+        ),
+        SimpleNamespace(
+            geography_name="State B",
+            state_code="State B",
+            geography_level="state_or_ut",
+            discipline="All",
+            gender="Female",
+            academic_year="2023-24",
+            source_edition="aishe-2023-24",
+            gross_enrolment_ratio=48.0,
+            gender_parity_index=None,
+        ),
+        SimpleNamespace(
+            geography_name="State A",
+            state_code="State A",
+            geography_level="state_or_ut",
+            discipline="All",
+            gender="Male",
+            academic_year="2023-24",
+            source_edition="aishe-2023-24",
+            gross_enrolment_ratio=40.0,
+            gender_parity_index=None,
+        ),
+        SimpleNamespace(
+            geography_name="State B",
+            state_code="State B",
+            geography_level="state_or_ut",
+            discipline="All",
+            gender="Male",
+            academic_year="2023-24",
+            source_edition="aishe-2023-24",
+            gross_enrolment_ratio=44.0,
+            gender_parity_index=None,
+        ),
+        SimpleNamespace(
+            geography_name="State C",
+            state_code="State C",
+            geography_level="state_or_ut",
+            discipline="All",
+            gender="Female",
+            academic_year="2023-24",
+            source_edition="aishe-2023-24",
+            gross_enrolment_ratio=35.0,
+            gender_parity_index=None,
+        ),
+    ]
+    session = FakeSession()
+    session.rows = rows
+
+    async def override_get_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/statistics/education/comparison")
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["matched_geographies"] == 2
+            assert payload["first_valid_count"] == 3
+            assert payload["second_valid_count"] == 2
+            assert payload["first_unmatched_count"] == 1
+            assert payload["second_unmatched_count"] == 0
+
+            session.rows.append(rows[0])
+            duplicate_response = client.get("/api/v1/statistics/education/comparison")
+            assert duplicate_response.status_code == 409
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_statistics_metadata_includes_forecasting_and_skill_gap_readiness() -> None:
+    class MetadataSession:
+        def __init__(self):
+            self.scalar_values = iter([1296, 36, 0, 0])
+            self.execute_calls = 0
+
+        async def execute(self, statement):
+            self.execute_calls += 1
+            if self.execute_calls == 1:
+                return FakeResult(
+                    [
+                        ("aishe-2023-24", "2023-24", "All", "Both", "Kerala", "state_or_ut"),
+                    ]
+                )
+            if self.execute_calls == 2:
+                return FakeResult([("2025",)])
+            return FakeResult([("all ages", "all", "person", "state_or_ut")])
+
+        async def scalar(self, statement):
+            return next(self.scalar_values)
+
+    session = MetadataSession()
+
+    async def override_get_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/statistics/metadata")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["forecasting"]["available"] is False
+    assert payload["forecasting"]["workforce_periods_available"] == 1
+    assert payload["forecasting"]["minimum_periods_required"] == 4
+    assert payload["skill_gap"]["measured_available"] is False
+    assert payload["skill_gap"]["estimated_proxy_available"] is False
+    assert payload["skill_gap"]["persisted_observations"] == 0

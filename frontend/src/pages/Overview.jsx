@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Plot from "react-plotly.js";
+import Plot from "../components/LazyPlot";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import {
@@ -15,6 +15,10 @@ import {
   getStatisticsMetadata,
   runHypothesisTest,
 } from "../services/api";
+import {
+  isEducationFilterReady,
+  reconcileEducationFilters,
+} from "../utils/filters";
 
 function formatNumber(value, digits = 4) {
   return Number.isFinite(value) ? value.toFixed(digits) : "Unavailable";
@@ -83,30 +87,23 @@ export default function Overview() {
 
   useEffect(() => {
     if (!statisticsMetadata) return;
-    const edition = statisticsMetadata.education.report_editions.find(
-      (item) => item.id === filters.reportEdition,
-    );
-    if (!edition) return;
-    const academicYear = edition.academic_years.includes(filters.academicYear)
-      ? filters.academicYear
-      : edition.academic_years[edition.academic_years.length - 1];
-    const category = edition.categories.includes(filters.category)
-      ? filters.category
-      : edition.categories[0];
-    const geography = edition.geographies.includes(filters.geography)
-      ? filters.geography
-      : "";
-    if (
-      academicYear !== filters.academicYear ||
-      category !== filters.category ||
-      geography !== filters.geography
-    ) {
-      setFilters((current) => ({ ...current, academicYear, category, geography }));
-    }
-  }, [filters.academicYear, filters.category, filters.reportEdition, statisticsMetadata]);
+    setFilters((current) => {
+      const reconciled = reconcileEducationFilters(current, statisticsMetadata);
+      if (
+        reconciled.reportEdition === current.reportEdition &&
+        reconciled.academicYear === current.academicYear &&
+        reconciled.category === current.category &&
+        reconciled.geography === current.geography &&
+        reconciled.gender === current.gender
+      ) {
+        return current;
+      }
+      return reconciled;
+    });
+  }, [statisticsMetadata]);
 
   useEffect(() => {
-    if (!statisticsMetadata) return undefined;
+    if (!isEducationFilterReady(filters, statisticsMetadata)) return undefined;
     let active = true;
     setStatisticsLoading(true);
     setStatisticsError("");
@@ -131,8 +128,6 @@ export default function Overview() {
       .catch((requestError) => {
         if (active) {
           setStatisticsError(requestError.message);
-          setHypothesisError(requestError.message);
-          setHypothesisLoading(false);
         }
       })
       .finally(() => {
@@ -144,7 +139,9 @@ export default function Overview() {
   }, [filters, statisticsMetadata]);
 
   useEffect(() => {
-    if (!hypothesisCatalogue.length) return undefined;
+    if (!hypothesisCatalogue.length || !isEducationFilterReady(filters, statisticsMetadata)) {
+      return undefined;
+    }
     const hypothesis = hypothesisCatalogue.find((item) => item.id === hypothesisId);
     if (!hypothesis?.available) {
       setHypothesisResult(null);
@@ -349,7 +346,12 @@ export default function Overview() {
             <select
               value={filters.reportEdition}
               onChange={(event) =>
-                setFilters((current) => ({ ...current, reportEdition: event.target.value }))
+                setFilters((current) =>
+                  reconcileEducationFilters(
+                    { ...current, reportEdition: event.target.value },
+                    statisticsMetadata,
+                  ),
+                )
               }
             >
               {(statisticsMetadata?.education?.report_editions || []).map((edition) => (
@@ -686,6 +688,12 @@ export default function Overview() {
                   <p className="method-note">
                     {hypothesisCatalogue.find((item) => item.id === hypothesisId)?.research_question}
                   </p>
+                  {filters.geography && (
+                    <p className="method-note">
+                      Evaluated across all matched state/UTs (single-geography filter applies to
+                      descriptive summaries above only).
+                    </p>
+                  )}
                   {hypothesisResult ? (
                     <>
                       <div className="comparison-metrics">
@@ -799,7 +807,7 @@ export default function Overview() {
                             ]}
                             layout={{
                               autosize: true,
-                              height: 180,
+                              height: Math.max(180, hypothesisResult.pairwise_results.length * 28),
                               margin: { l: 120, r: 24, t: 12, b: 44 },
                               paper_bgcolor: "#101923",
                               plot_bgcolor: "#101923",
@@ -809,7 +817,10 @@ export default function Overview() {
                               showlegend: false,
                             }}
                             config={{ responsive: true, displayModeBar: false }}
-                            style={{ width: "100%", height: "180px" }}
+                            style={{
+                              width: "100%",
+                              height: `${Math.max(180, hypothesisResult.pairwise_results.length * 28)}px`,
+                            }}
                           />
                         )}
                       {hypothesisResult.confidence_interval && (

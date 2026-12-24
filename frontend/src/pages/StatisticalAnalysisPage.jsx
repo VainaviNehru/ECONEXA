@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import Plot from "react-plotly.js";
+import { useEffect, useMemo, useState } from "react";
+import Plot from "../components/LazyPlot";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import {
@@ -15,6 +15,11 @@ import {
   getWorkforceRelationships,
   runHypothesisTest,
 } from "../services/api";
+import {
+  isEducationFilterReady,
+  reconcileEducationFilters,
+} from "../utils/filters";
+import { downloadCsv } from "../services/exports";
 
 function number(value, digits = 3) {
   return Number.isFinite(value) ? value.toFixed(digits) : "Unavailable";
@@ -201,33 +206,36 @@ function WorkforceComparisonPanel({ metadata }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const groupOptions = {
-    gender: dimensions.genders || [],
-    rural_urban: dimensions.rural_urban || [],
-    age_group: dimensions.age_groups || [],
-  }[filters.dimension];
-  const preferredGroups = {
-    gender: ["male", "female"],
-    rural_urban: ["rural", "urban"],
-    age_group: ["15-29 years", "15-59 years"],
-  }[filters.dimension];
+  const groupOptions = useMemo(() => {
+    const map = {
+      gender: dimensions.genders || [],
+      rural_urban: dimensions.rural_urban || [],
+      age_group: dimensions.age_groups || [],
+    };
+    return map[filters.dimension] || [];
+  }, [dimensions.age_groups, dimensions.genders, dimensions.rural_urban, filters.dimension]);
 
   useEffect(() => {
+    const preferred = {
+      gender: ["male", "female"],
+      rural_urban: ["rural", "urban"],
+      age_group: ["15-29 years", "15-59 years"],
+    }[filters.dimension];
     if (
       groupOptions.length >= 2 &&
       (!groupOptions.includes(filters.firstGroup) ||
         !groupOptions.includes(filters.secondGroup) ||
         filters.firstGroup === filters.secondGroup)
     ) {
-      const firstGroup = groupOptions.includes(preferredGroups[0])
-        ? preferredGroups[0]
+      const firstGroup = groupOptions.includes(preferred[0])
+        ? preferred[0]
         : groupOptions[0];
-      const secondGroup = groupOptions.includes(preferredGroups[1])
-        ? preferredGroups[1]
+      const secondGroup = groupOptions.includes(preferred[1])
+        ? preferred[1]
         : groupOptions.find((item) => item !== firstGroup);
       setFilters((current) => ({ ...current, firstGroup, secondGroup }));
     }
-  }, [filters.dimension, filters.firstGroup, filters.secondGroup, groupOptions, preferredGroups]);
+  }, [filters.dimension, filters.firstGroup, filters.secondGroup, groupOptions]);
 
   useEffect(() => {
     if (!metadata?.workforce?.available || !groupOptions.includes(filters.firstGroup) || !groupOptions.includes(filters.secondGroup)) {
@@ -275,7 +283,10 @@ function WorkforceComparisonPanel({ metadata }) {
   return (
     <section className="chart-card">
       <div className="card-header">
-        <div><span className="card-kicker">Matched regional differences</span><h2>PLFS group comparison · 2025</h2></div>
+        <div>
+          <span className="card-kicker">Matched regional differences</span>
+          <h2>PLFS group comparison · {payload?.reference_period || "2025"}</h2>
+        </div>
       </div>
       <div className="filters-row">
         <label className="filter-field">
@@ -384,6 +395,12 @@ function WorkforceComparisonPanel({ metadata }) {
 }
 
 function WorkforceRelationshipsPanel({ metadata }) {
+  const dimensions = metadata?.workforce?.dimensions || {};
+  const [filters, setFilters] = useState({
+    ageGroup: "all ages",
+    ruralUrban: "all",
+    gender: "person",
+  });
   const [payload, setPayload] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -392,7 +409,10 @@ function WorkforceRelationshipsPanel({ metadata }) {
     let active = true;
     setLoading(true);
     setError("");
-    getWorkforceRelationships()
+    getWorkforceRelationships({
+      period: metadata.workforce.reference_periods?.[0] || "2025",
+      ...filters,
+    })
       .then((result) => {
         if (active) setPayload(result);
       })
@@ -405,13 +425,33 @@ function WorkforceRelationshipsPanel({ metadata }) {
     return () => {
       active = false;
     };
-  }, [metadata]);
+  }, [filters, metadata]);
 
   const indicators = ["lfpr", "wpr", "unemployment_rate"];
   const correlations = payload?.correlations?.pearson;
   return (
     <section className="chart-card">
       <div className="card-header"><div><span className="card-kicker">Exploratory association</span><h2>PLFS indicator correlations</h2></div></div>
+      <div className="filters-row">
+        <label className="filter-field">
+          Age group
+          <select value={filters.ageGroup} onChange={(event) => setFilters((current) => ({ ...current, ageGroup: event.target.value }))}>
+            {(dimensions.age_groups || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="filter-field">
+          Area
+          <select value={filters.ruralUrban} onChange={(event) => setFilters((current) => ({ ...current, ruralUrban: event.target.value }))}>
+            {(dimensions.rural_urban || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="filter-field">
+          Gender
+          <select value={filters.gender} onChange={(event) => setFilters((current) => ({ ...current, gender: event.target.value }))}>
+            {(dimensions.genders || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+      </div>
       {loading ? (
         <div className="page-state">Loading matched regional correlations…</div>
       ) : error ? (
@@ -454,6 +494,12 @@ function WorkforceRelationshipsPanel({ metadata }) {
 }
 
 function WorkforceClustersPanel({ metadata }) {
+  const dimensions = metadata?.workforce?.dimensions || {};
+  const [filters, setFilters] = useState({
+    ageGroup: "all ages",
+    ruralUrban: "all",
+    gender: "person",
+  });
   const [clusterCount, setClusterCount] = useState(3);
   const [payload, setPayload] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -463,7 +509,11 @@ function WorkforceClustersPanel({ metadata }) {
     let active = true;
     setLoading(true);
     setError("");
-    getWorkforceClusters({ clusterCount })
+    getWorkforceClusters({
+      period: metadata.workforce.reference_periods?.[0] || "2025",
+      ...filters,
+      clusterCount,
+    })
       .then((result) => {
         if (active) setPayload(result);
       })
@@ -476,10 +526,10 @@ function WorkforceClustersPanel({ metadata }) {
     return () => {
       active = false;
     };
-  }, [clusterCount, metadata]);
+  }, [clusterCount, filters, metadata]);
 
   const assignments = payload?.assignments || [];
-  const clusterIds = [...new Set(assignments.map((row) => row.cluster))].sort();
+  const clusterIds = [...new Set(assignments.map((row) => row.cluster))].sort((a, b) => a - b);
   const colors = ["#44b89a", "#e7a65a", "#8b83df", "#e67e65", "#68a7d8", "#c06ba4"];
   return (
     <section className="chart-card">
@@ -492,29 +542,80 @@ function WorkforceClustersPanel({ metadata }) {
           </select>
         </label>
       </div>
+      <div className="filters-row">
+        <label className="filter-field">
+          Age group
+          <select value={filters.ageGroup} onChange={(event) => setFilters((current) => ({ ...current, ageGroup: event.target.value }))}>
+            {(dimensions.age_groups || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="filter-field">
+          Area
+          <select value={filters.ruralUrban} onChange={(event) => setFilters((current) => ({ ...current, ruralUrban: event.target.value }))}>
+            {(dimensions.rural_urban || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="filter-field">
+          Gender
+          <select value={filters.gender} onChange={(event) => setFilters((current) => ({ ...current, gender: event.target.value }))}>
+            {(dimensions.genders || []).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+      </div>
       {loading ? (
         <div className="page-state">Clustering published state/UT estimates…</div>
       ) : error ? (
         <div className="page-state error-state"><strong>Regional clustering unavailable</strong><span>{error}</span></div>
       ) : payload?.assignments?.length ? (
         <>
-          <KpiCard title="Silhouette score" value={number(payload.silhouette_score, 3)} detail={`${payload.complete_geographies} state/UTs; k = ${payload.cluster_count}`} />
+          <div className="kpi-grid">
+            <KpiCard title="Silhouette score" value={number(payload.silhouette_score, 3)} detail={`${payload.complete_geographies} state/UTs; k = ${payload.cluster_count}`} />
+            <KpiCard title="Davies-Bouldin index" value={number(payload.davies_bouldin_score, 3)} detail="Lower indicates tighter separation" />
+            <KpiCard title="Calinski-Harabasz index" value={number(payload.calinski_harabasz_score, 2)} detail="Higher indicates denser, well-separated clusters" />
+          </div>
+          <div style={{ marginBottom: "12px" }}>
+            <button
+              type="button"
+              className="action-button"
+              onClick={() =>
+                downloadCsv(
+                  "econexa-plfs-2025-clusters.csv",
+                  assignments.map((row) => ({
+                    reference_period: payload.reference_period,
+                    cluster: row.cluster + 1,
+                    region: row.region,
+                    lfpr: row.lfpr,
+                    wpr: row.wpr,
+                    unemployment_rate: row.unemployment_rate,
+                    silhouette_score: payload.silhouette_score,
+                    davies_bouldin_score: payload.davies_bouldin_score,
+                    calinski_harabasz_score: payload.calinski_harabasz_score,
+                    filters: JSON.stringify(payload.filters),
+                    source: payload.source,
+                  })),
+                )
+              }
+            >
+              Export clusters CSV
+            </button>
+          </div>
           <Plot
             data={clusterIds.map((cluster, index) => {
               const rows = assignments.filter((item) => item.cluster === cluster);
               return {
                 x: rows.map((row) => row.lfpr),
                 y: rows.map((row) => row.wpr),
+                customdata: rows.map((row) => row.unemployment_rate),
                 text: rows.map((row) => row.region),
                 name: `Cluster ${cluster + 1}`,
                 type: "scatter",
                 mode: "markers",
                 marker: { color: colors[index % colors.length], size: 10 },
-                hovertemplate: "%{text}<br>LFPR %{x:.2f}%<br>WPR %{y:.2f}%<extra></extra>",
+                hovertemplate: "%{text}<br>LFPR %{x:.2f}%<br>WPR %{y:.2f}%<br>Unemployment %{customdata:.2f}%<extra></extra>",
               };
             })}
             layout={{
-              autosize: true, height: 360,
+              autosize: true, height: 340,
               margin: { l: 64, r: 24, t: 12, b: 52 },
               paper_bgcolor: "#101923", plot_bgcolor: "#101923",
               font: { color: "#dce5ee", size: 11 },
@@ -523,8 +624,34 @@ function WorkforceClustersPanel({ metadata }) {
               legend: { orientation: "h" },
             }}
             config={{ responsive: true, displayModeBar: false }}
-            style={{ width: "100%", height: "360px" }}
+            style={{ width: "100%", height: "340px" }}
           />
+          {payload.cluster_profiles?.length > 0 && (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cluster</th>
+                    <th>State/UTs</th>
+                    <th>Mean LFPR (%)</th>
+                    <th>Mean WPR (%)</th>
+                    <th>Mean Unemployment (%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payload.cluster_profiles.map((profile) => (
+                    <tr key={profile.cluster}>
+                      <td>Cluster {profile.cluster + 1}</td>
+                      <td>{profile.geography_count}</td>
+                      <td>{number(profile.mean_lfpr, 2)}</td>
+                      <td>{number(profile.mean_wpr, 2)}</td>
+                      <td>{number(profile.mean_unemployment_rate, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="method-note">
             Source: <a href={payload.source_url} target="_blank" rel="noreferrer">{payload.source}</a>;
             {` ${payload.reference_period}. `}K-means uses standardized LFPR, WPR and unemployment-rate values. Clusters describe exploratory similarity only; labels are arbitrary, not rankings or causal groups. Only one reference year is available, so temporal stability cannot be validated. {payload.limitations?.[1]}
@@ -539,6 +666,8 @@ function WorkforceClustersPanel({ metadata }) {
 
 export default function StatisticalAnalysisPage() {
   const [metadata, setMetadata] = useState(null);
+  const [metadataLoading, setMetadataLoading] = useState(true);
+  const [metadataError, setMetadataError] = useState("");
   const [hypotheses, setHypotheses] = useState([]);
   const [filters, setFilters] = useState({
     reportEdition: "aishe-2023-24",
@@ -559,6 +688,8 @@ export default function StatisticalAnalysisPage() {
 
   useEffect(() => {
     let active = true;
+    setMetadataLoading(true);
+    setMetadataError("");
     Promise.all([getStatisticsMetadata(), getHypothesisCatalogue()])
       .then(([metadataResult, catalogueResult]) => {
         if (!active) return;
@@ -567,9 +698,12 @@ export default function StatisticalAnalysisPage() {
       })
       .catch((requestError) => {
         if (active) {
-          setError(requestError.message);
+          setMetadataError(requestError.message);
           setLoading(false);
         }
+      })
+      .finally(() => {
+        if (active) setMetadataLoading(false);
       });
     return () => {
       active = false;
@@ -577,28 +711,20 @@ export default function StatisticalAnalysisPage() {
   }, []);
 
   useEffect(() => {
-    const editions = metadata?.education?.report_editions || [];
-    if (!editions.length) return;
-    const edition = editions.find((item) => item.id === filters.reportEdition) || editions[0];
-    const year = edition.academic_years.includes(filters.academicYear)
-      ? filters.academicYear
-      : edition.academic_years[edition.academic_years.length - 1];
-    const category = edition.categories.includes(filters.category)
-      ? filters.category
-      : edition.categories[0];
-    if (
-      edition.id !== filters.reportEdition ||
-      year !== filters.academicYear ||
-      category !== filters.category
-    ) {
-      setFilters((current) => ({
-        ...current,
-        reportEdition: edition.id,
-        academicYear: year,
-        category,
-      }));
-    }
-  }, [filters.academicYear, filters.category, filters.reportEdition, metadata]);
+    if (!metadata) return;
+    setFilters((current) => {
+      const reconciled = reconcileEducationFilters(current, metadata);
+      if (
+        reconciled.reportEdition === current.reportEdition &&
+        reconciled.academicYear === current.academicYear &&
+        reconciled.category === current.category &&
+        reconciled.gender === current.gender
+      ) {
+        return current;
+      }
+      return reconciled;
+    });
+  }, [metadata]);
 
   useEffect(() => {
     if (!metadata) return undefined;
@@ -609,6 +735,7 @@ export default function StatisticalAnalysisPage() {
       setLoading(false);
       return undefined;
     }
+    if (!isEducationFilterReady(filters, metadata)) return undefined;
     let active = true;
     setLoading(true);
     setError("");
@@ -655,6 +782,7 @@ export default function StatisticalAnalysisPage() {
       setAssociationLoading(false);
       return undefined;
     }
+    if (!isEducationFilterReady(filters, metadata)) return undefined;
     let active = true;
     setAssociationLoading(true);
     setAssociationError("");
@@ -684,6 +812,19 @@ export default function StatisticalAnalysisPage() {
   const editions = metadata?.education?.report_editions || [];
   const selectedEdition = editions.find((item) => item.id === filters.reportEdition);
   const selectedHypothesis = hypotheses.find((item) => item.id === hypothesisId);
+
+  if (metadataLoading) {
+    return <div className="page-state">Loading statistical analysis metadata…</div>;
+  }
+
+  if (metadataError) {
+    return (
+      <div className="page-state error-state">
+        <strong>Unable to connect to ECONEXA API</strong>
+        <span>{metadataError}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="page">
@@ -715,7 +856,14 @@ export default function StatisticalAnalysisPage() {
           Indicator
           <select
             value={filters.indicator}
-            onChange={(event) => setFilters((current) => ({ ...current, indicator: event.target.value }))}
+            onChange={(event) =>
+              setFilters((current) =>
+                reconcileEducationFilters(
+                  { ...current, indicator: event.target.value },
+                  metadata,
+                ),
+              )
+            }
           >
             <option value="ger">GER (%)</option>
             <option value="gpi">GPI (ratio)</option>
@@ -725,7 +873,14 @@ export default function StatisticalAnalysisPage() {
           Report edition
           <select
             value={filters.reportEdition}
-            onChange={(event) => setFilters((current) => ({ ...current, reportEdition: event.target.value }))}
+            onChange={(event) =>
+              setFilters((current) =>
+                reconcileEducationFilters(
+                  { ...current, reportEdition: event.target.value },
+                  metadata,
+                ),
+              )
+            }
           >
             {editions.map((edition) => <option key={edition.id} value={edition.id}>{edition.id}</option>)}
           </select>
@@ -819,7 +974,7 @@ export default function StatisticalAnalysisPage() {
                     <div><span>Valid observations</span><strong>{testResult.matched_geographies ?? testResult.sample_size_complete_blocks ?? "Unavailable"}</strong></div>
                     <div><span>Statistic / df</span><strong>{number(testResult.test_statistic)} / {number(testResult.degrees_of_freedom, 2)}</strong></div>
                     <div><span>Raw p-value / α</span><strong>{pValue(testResult.p_value_raw ?? testResult.paired_t_p_value)} / {number(testResult.alpha ?? 0.05, 2)}</strong></div>
-                    <div><span>Adjusted p-value</span><strong>{testResult.p_value_adjusted == null ? "Not applicable" : number(testResult.p_value_adjusted)}</strong></div>
+                    <div><span>Adjusted p-value</span><strong>{testResult.multiple_testing?.method ? `${testResult.multiple_testing.method} (pairwise contrasts; α=${number(testResult.alpha ?? 0.05, 2)})` : testResult.p_value_adjusted == null ? "Not applicable" : number(testResult.p_value_adjusted)}</strong></div>
                     <div><span>Effect size</span><strong>{testResult.cohen_dz != null ? `Cohen's dz ${number(testResult.cohen_dz)}` : testResult.kendalls_w != null ? `Kendall's W ${number(testResult.kendalls_w)}` : "Unavailable"}</strong></div>
                     <div><span>Decision</span><strong>{decisionLabel(testResult.model_decision)}</strong></div>
                   </div>

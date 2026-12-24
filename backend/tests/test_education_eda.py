@@ -56,3 +56,16 @@ def test_empty_education_eda_frame_can_be_built() -> None:
     assert frame.empty
     assert "ger" in frame.columns
     assert "gpi" in frame.columns
+
+
+def test_education_summary_single_observation_returns_none_dispersion_and_filters_inf() -> None:
+    single = pd.DataFrame({"ger": [31.5, float("inf")]})
+
+    result = education_indicator_summary(single, indicator="ger")
+
+    assert result["count"] == 1
+    assert result["mean"] == 31.5
+    assert result["std"] is None
+    assert result["variance"] is None
+    assert result["skewness"] is None
+    assert result["kurtosis"] is None

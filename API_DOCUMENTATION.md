@@ -52,8 +52,9 @@ does not expose local raw-file paths.
 
 ### `GET /data/education/coverage`
 
-Returns available geography levels, geography names and academic years for
-stored education observations.
+Returns available geography levels, geography names, academic years and report
+editions for stored education observations. Geography names coalesce
+`geography_name` and `state_code`.
 
 ## Education EDA
 
@@ -135,7 +136,9 @@ or causal effects.
 Runs reproducible K-means clustering (`random_state=42`) on standardized LFPR,
 WPR and unemployment-rate values for state/UT estimates. `cluster_count` is
 limited to 2–6 (default 3); available filters are the loaded `period` 2025, `age_group`,
-`rural_urban` and `gender`. Results include assignments and silhouette score.
+`rural_urban` and `gender`. Results include assignments, per-cluster mean
+profiles (`cluster_profiles`), silhouette score, Davies-Bouldin index and
+Calinski-Harabasz index.
 Clusters are exploratory similarity groups, not rankings, forecasts or
 causal categories. A single annual cross-section prevents temporal stability
 validation.
@@ -145,7 +148,8 @@ validation.
 ### `GET /statistics/metadata`
 
 Returns the actual education indicators and report editions, PLFS aggregate
-row count/reference periods/dimensions, and survey-design metadata. PLFS
+row count/reference periods/dimensions, database-backed `forecasting` and
+`skill_gap` readiness metadata, and survey-design metadata. PLFS
 estimates are source-reported aggregates; unit-level microdata and design
 variable values are not loaded. The design variable names are documented from
 official PLFS catalogue/layout materials.

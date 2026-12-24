@@ -224,13 +224,22 @@ h2 {
 }
 
 .empty-state,
-.page-state {
+.page-state,
+.plot-loading {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   color: #8795a3;
   text-align: center;
+}
+
+.plot-loading {
+  width: 100%;
+  border: 1px dashed #263541;
+  border-radius: 6px;
+  background: #101923;
+  font-size: 12px;
 }
 
 .empty-state {
@@ -279,6 +288,11 @@ h2 {
   color: #70a99b;
   font-weight: 700;
   text-transform: capitalize;
+}
+
+.page > .chart-card,
+.page > .chart-grid {
+  margin-top: 14px;
 }
 
 .statistical-section {
@@ -334,6 +348,7 @@ h2 {
 
 .table-scroll {
   max-height: 350px;
+  margin-bottom: 12px;
   overflow: auto;
 }
 

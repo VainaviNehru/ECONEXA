@@ -250,18 +250,31 @@ def cluster_workforce_regions(
         assignment["region"]: assignment["cluster"]
         for assignment in result["assignments"]
     }
+    assignments = [
+        {
+            "region": row["geography"],
+            "cluster": cluster_by_region[row["geography"]],
+            **{column: float(row[column]) for column in WORKFORCE_INDICATORS},
+        }
+        for row in frame.to_dict(orient="records")
+    ]
+    assignments_frame = pd.DataFrame.from_records(assignments)
+    cluster_profiles = [
+        {
+            "cluster": int(cluster_id),
+            "geography_count": int(len(group)),
+            "mean_lfpr": float(group["lfpr"].mean()),
+            "mean_wpr": float(group["wpr"].mean()),
+            "mean_unemployment_rate": float(group["unemployment_rate"].mean()),
+        }
+        for cluster_id, group in assignments_frame.groupby("cluster", sort=True)
+    ]
     result.update(
         {
             "complete_geographies": int(len(frame)),
             "features": list(WORKFORCE_INDICATORS),
-            "assignments": [
-                {
-                    "region": row["geography"],
-                    "cluster": cluster_by_region[row["geography"]],
-                    **{column: float(row[column]) for column in WORKFORCE_INDICATORS},
-                }
-                for row in frame.to_dict(orient="records")
-            ],
+            "cluster_profiles": cluster_profiles,
+            "assignments": assignments,
             "inference_scope": "exploratory_2025_state_or_ut_similarity",
             "limitations": [
                 "Clusters describe similarity among published 2025 state/UT rates; labels do not imply rank, quality or causality.",
