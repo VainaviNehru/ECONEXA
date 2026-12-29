@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+from statsmodels.tsa.arima.model import ARIMA
+from statsmodels.tsa.holtwinters import SimpleExpSmoothing
 
 
 def _safe_mape(actual: np.ndarray, predicted: np.ndarray) -> float | None:
@@ -20,7 +22,12 @@ def chronological_forecast_backtest(
         raise ValueError("Period or value column not found")
 
     data = frame[[period_column, value_column]].dropna().sort_values(period_column)
-    values = pd.to_numeric(data[value_column], errors="coerce").dropna().to_numpy(dtype=float)
+    if data[period_column].duplicated().any():
+        raise ValueError("Duplicate periods detected; aggregate or deduplicate before forecasting")
+    raw_values = pd.to_numeric(data[value_column], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(raw_values).all():
+        raise ValueError("Forecast values must be finite numbers without NaN or infinity")
+    values = raw_values
     if len(values) < 4:
         raise ValueError("At least four observations are required")
 
@@ -40,7 +47,7 @@ def chronological_forecast_backtest(
     linear_rmse = float(mean_squared_error(test, predicted) ** 0.5)
     linear_mape = _safe_mape(test, predicted)
 
-    return {
+    result: dict[str, object] = {
         "validation": "chronological holdout",
         "holdout_size": len(test),
         "train_size": len(train),
@@ -59,3 +66,43 @@ def chronological_forecast_backtest(
             "intercept": float(model.intercept_),
         },
     }
+
+    if len(train) >= 4:
+        try:
+            ses_fit = SimpleExpSmoothing(train, initialization_method="estimated").fit()
+            ses_pred = np.asarray(ses_fit.forecast(len(test)), dtype=float)
+            result["exponential_smoothing"] = {
+                "model": "simple-exponential-smoothing",
+                "mae": float(mean_absolute_error(test, ses_pred)),
+                "rmse": float(mean_squared_error(test, ses_pred) ** 0.5),
+                "mape": _safe_mape(test, ses_pred),
+            }
+        except Exception as exc:
+            result["exponential_smoothing"] = {
+                "model": "simple-exponential-smoothing",
+                "available": False,
+                "reason": str(exc),
+            }
+
+        try:
+            arima_fit = ARIMA(train, order=(1, 1, 0)).fit()
+            arima_forecast = arima_fit.get_forecast(steps=len(test))
+            arima_pred = np.asarray(arima_forecast.predicted_mean, dtype=float)
+            ci = arima_forecast.conf_int()
+            result["arima"] = {
+                "model": "arima(1,1,0)",
+                "mae": float(mean_absolute_error(test, arima_pred)),
+                "rmse": float(mean_squared_error(test, arima_pred) ** 0.5),
+                "mape": _safe_mape(test, arima_pred),
+                "confidence_intervals": [
+                    {"lower": float(row[0]), "upper": float(row[1])} for row in ci
+                ],
+            }
+        except Exception as exc:
+            result["arima"] = {
+                "model": "arima(1,1,0)",
+                "available": False,
+                "reason": str(exc),
+            }
+
+    return result
