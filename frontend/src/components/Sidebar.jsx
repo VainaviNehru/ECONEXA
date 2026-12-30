@@ -3,6 +3,7 @@ const navigation = [
   "Regional Intelligence",
   "Education & Skills",
   "Employment Trends",
+  "Historical PLFS",
   "Statistical Analysis",
   "Forecasting",
   "Data Quality",

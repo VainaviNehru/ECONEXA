@@ -44,6 +44,33 @@ export function getEducationCoverage() {
   return getJson("/data/education/coverage");
 }
 
+export function getPlfsHistoricalMetadata() {
+  return getJson("/eda/plfs-historical/metadata");
+}
+
+export function getPlfsHistoricalEstimates({
+  indicatorCode,
+  yearType,
+  year,
+  state,
+  gender,
+  sector,
+  limit = 50,
+  offset = 0,
+} = {}) {
+  const parameters = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (indicatorCode != null) parameters.set("indicator_code", String(indicatorCode));
+  if (yearType) parameters.set("year_type", yearType);
+  if (year) parameters.set("year", year);
+  if (state) parameters.set("state", state);
+  if (gender) parameters.set("gender", gender);
+  if (sector) parameters.set("sector", sector);
+  return getJson(`/eda/plfs-historical?${parameters.toString()}`);
+}
+
 export function getEducationEda({
   indicator = "ger",
   geography,

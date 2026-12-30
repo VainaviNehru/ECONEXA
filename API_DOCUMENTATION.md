@@ -143,6 +143,22 @@ Clusters are exploratory similarity groups, not rankings, forecasts or
 causal categories. A single annual cross-section prevents temporal stability
 validation.
 
+## Historical PLFS API Data
+
+### `GET /eda/plfs-historical/metadata`
+
+Returns available `indicator_code`, `year_type`, `year`, and `state` values
+from `plfs_published_estimates`, together with total, numeric and SQL `NULL`
+observation counts.
+
+### `GET /eda/plfs-historical`
+
+Returns filtered, paginated source-published MoSPI PLFS API estimates (e.g.,
+Agriculture Year `2023-24`, `5,139` records: `5,094` numeric and `45` `null`).
+`null` values are preserved as JSON `null` and Agriculture Year observations
+are kept explicitly separate from the revamped Calendar Year `2025` PLFS
+methodology.
+
 ## Statistical Analysis
 
 ### `GET /statistics/metadata`

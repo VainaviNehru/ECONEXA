@@ -5,7 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-from app.models import analytics, geo, ml, quality, source
+from app.models import analytics, geo, ml, plfs,quality, source
 
 
 config = context.config
